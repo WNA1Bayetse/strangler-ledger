@@ -20,7 +20,7 @@ jobs:
       contents: read
       security-events: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: github/codeql-action/init@v3
         with:
@@ -39,7 +39,7 @@ jobs:
     container:
       image: semgrep/semgrep:1.100.0
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Run Semgrep security rules
         run: semgrep ci --config p/typescript --config p/security-audit --config p/secrets --error --dryrun || semgrep scan --config p/typescript --config p/owasp-top-ten --config p/secrets --error src/
 
@@ -47,7 +47,7 @@ jobs:
     name: Dependency Audit (SCA)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v4
         with:
@@ -64,7 +64,7 @@ jobs:
     name: IaC & Dockerfile Security Linting
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Lint Dockerfile with Hadolint
         uses: hadolint/hadolint-action@v3.1.0
