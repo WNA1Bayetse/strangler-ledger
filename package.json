@@ -1,0 +1,33 @@
+{
+  "name": "strangler-ledger",
+  "version": "0.1.0",
+  "private": true,
+  "description": "StranglerLedger — event-driven Double-Entry Ledger, Reconciliation, and Compliance Control Plane sitting on top of licensed payment/banking partner rails.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "migrate": "node dist/scripts/migrate.js",
+    "seed": "node dist/scripts/seed.js",
+    "start:api": "node dist/api/server.js",
+    "start:worker": "node dist/worker/outbox-worker.js",
+    "start:demo": "node dist/scripts/start-demo.js",
+    "test": "node --test dist/tests/*.test.js",
+    "test:unit": "node --test dist/tests/ledger.test.js dist/tests/auth.test.js dist/tests/transfers.test.js dist/tests/reconciliation.test.js dist/tests/compliance.test.js",
+    "test:integration": "node --test dist/tests/integration-sqlite.test.js",
+    "test:postgres": "node --test dist/tests/integration-postgres.test.js",
+    "lint:compliance": "node dist/scripts/validate-compliance-map.js"
+  },
+  "dependencies": {
+    "pg": "^8.13.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.10",
+    "@types/pg": "^8.11.11",
+    "typescript": "^5.8.2"
+  },
+  "license": "UNLICENSED"
+}

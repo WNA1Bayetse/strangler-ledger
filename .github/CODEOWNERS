@@ -1,0 +1,34 @@
+# StranglerLedger CODEOWNERS
+#
+# Fintech control plane rule: secondary human review is mandatory on
+# money-movement, balance-derivation, database migrations, authentication,
+# compliance/encryption boundaries, and CI/IaC security controls.
+#
+# Replace @WNA1Bayetse / placeholder teams with dedicated GitHub org teams
+# (e.g. @org/ledger-maintainers @org/security-eng @org/compliance-eng) as the org grows.
+
+# Default owner
+* @WNA1Bayetse
+
+# Money-movement & balance-derivation critical paths (dual-control intent)
+/src/domain/ @WNA1Bayetse
+/src/modules/ledger/ @WNA1Bayetse
+/src/modules/transfers/ @WNA1Bayetse
+/src/modules/rails/ @WNA1Bayetse
+/src/modules/reconciliation/ @WNA1Bayetse
+/src/worker/ @WNA1Bayetse
+
+# Schema & immutability guarantees
+/migrations/ @WNA1Bayetse
+/src/infrastructure/db/ @WNA1Bayetse
+
+# Security, auth, RBAC, PII encryption & compliance mappings
+/src/modules/auth/ @WNA1Bayetse
+/src/modules/compliance/ @WNA1Bayetse
+/config/compliance-controls.json @WNA1Bayetse
+
+# Delivery, supply-chain & infrastructure boundaries
+/.github/ @WNA1Bayetse
+/infra/ @WNA1Bayetse
+/Dockerfile @WNA1Bayetse
+/docker-compose.yml @WNA1Bayetse

@@ -1,0 +1,99 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build, Typecheck & SQLite Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies (frozen lockfile)
+        run: npm ci
+
+      - name: Typecheck (strict TypeScript)
+        run: npm run typecheck
+
+      - name: Compile TypeScript
+        run: npm run build
+
+      - name: Validate compliance control mapping
+        run: npm run lint:compliance
+
+      - name: Run unit, idempotency, concurrency & reconciliation tests
+        run: npm run test:unit
+
+      - name: Run SQLite ACID integration tests
+        run: npm run test:integration
+
+  postgres-integration:
+    name: PostgreSQL 16 ACID & Concurrency Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: strangler
+          POSTGRES_PASSWORD: ci_only_not_for_prod
+          POSTGRES_DB: strangler_ledger
+        options: >-
+          --health-cmd "pg_isready -U strangler -d strangler_ledger"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+        ports:
+          - 5432:5432
+    env:
+      DATABASE_URL: postgres://strangler:ci_only_not_for_prod@localhost:5432/strangler_ledger
+      DB_DRIVER: postgres
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Apply PostgreSQL migrations
+        run: npm run migrate
+
+      - name: Verify idempotent re-migration
+        run: npm run migrate
+
+      - name: Run PostgreSQL integration & concurrency suite
+        run: npm run test:postgres
+
+  docker-build:
+    name: Container Build Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build production Docker image
+        run: docker build --target api -t strangler-ledger:ci .
