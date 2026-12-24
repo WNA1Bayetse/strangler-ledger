@@ -1,0 +1,90 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: strangler
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local_dev_change_me}
+      POSTGRES_DB: strangler_ledger
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U strangler -d strangler_ledger"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - ledger_internal
+
+  migrate:
+    build:
+      context: .
+      target: api
+    command: ["sh", "-c", "node dist/scripts/migrate.js && node dist/scripts/seed.js"]
+    environment:
+      DB_DRIVER: postgres
+      DATABASE_URL: postgres://strangler:${POSTGRES_PASSWORD:-local_dev_change_me}@postgres:5432/strangler_ledger
+      JWT_SECRET: ${JWT_SECRET:-dev-only-jwt-secret-must-override-in-prod-32b}
+      PII_MASTER_KEY: ${PII_MASTER_KEY:-dev-only-pii-master-key-change-in-prod-32b}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - ledger_internal
+
+  api:
+    build:
+      context: .
+      target: api
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      PORT: "8080"
+      DB_DRIVER: postgres
+      DATABASE_URL: postgres://strangler:${POSTGRES_PASSWORD:-local_dev_change_me}@postgres:5432/strangler_ledger
+      JWT_SECRET: ${JWT_SECRET:-dev-only-jwt-secret-must-override-in-prod-32b}
+      PII_MASTER_KEY: ${PII_MASTER_KEY:-dev-only-pii-master-key-change-in-prod-32b}
+      PII_BLIND_INDEX_KEY: ${PII_BLIND_INDEX_KEY:-dev-only-blind-index-secret-change-in-prod}
+      ENABLE_DEMO_TOKEN_ENDPOINT: ${ENABLE_DEMO_TOKEN_ENDPOINT:-true}
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - ledger_internal
+
+  worker:
+    build:
+      context: .
+      target: worker
+    restart: unless-stopped
+    environment:
+      DB_DRIVER: postgres
+      DATABASE_URL: postgres://strangler:${POSTGRES_PASSWORD:-local_dev_change_me}@postgres:5432/strangler_ledger
+      JWT_SECRET: ${JWT_SECRET:-dev-only-jwt-secret-must-override-in-prod-32b}
+      PII_MASTER_KEY: ${PII_MASTER_KEY:-dev-only-pii-master-key-change-in-prod-32b}
+      OUTBOX_POLL_INTERVAL_MS: "1000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - ledger_internal
+
+volumes:
+  pgdata:
+
+networks:
+  ledger_internal:
+    driver: bridge

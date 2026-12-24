@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StranglerLedger — Control Plane</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">SL</div>
+      <div>
+        <h1>StranglerLedger</h1>
+        <p class="subtitle">Double-Entry Ledger · Reconciliation · Compliance Control Plane</p>
+      </div>
+    </div>
+    <div class="status-pills">
+      <span id="pill-trial-balance" class="pill pill-neutral">Trial Balance: Loading</span>
+      <span id="pill-audit-chain" class="pill pill-neutral">Audit Chain: Checking</span>
+      <span id="pill-routing" class="pill pill-info">Rail: —</span>
+      <button id="btn-refresh" class="btn btn-ghost">Refresh</button>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-tab="overview">Overview &amp; Ledger</button>
+    <button class="tab" data-tab="transfers">Transfers &amp; Idempotency</button>
+    <button class="tab" data-tab="recon">Reconciliation</button>
+    <button class="tab" data-tab="compliance">Compliance &amp; Audit</button>
+    <button class="tab" data-tab="rails">Strangler Rails</button>
+  </nav>
+
+  <div id="toast" class="toast hidden" role="status"></div>
+
+  <main class="container">
+    <!-- OVERVIEW -->
+    <section id="tab-overview" class="tab-panel active">
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <span class="kpi-label">Trial Balance Proof</span>
+          <strong id="kpi-tb" class="kpi-value">—</strong>
+          <span class="kpi-sub">∑Debits − ∑Credits = 0 minor units</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Open Compliance Holds</span>
+          <strong id="kpi-holds" class="kpi-value">—</strong>
+          <span class="kpi-sub">KYC/AML pre-rail checkpoints</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Open Recon Exceptions</span>
+          <strong id="kpi-exceptions" class="kpi-value">—</strong>
+          <span class="kpi-sub">Mismatches · duplicates · orphans</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Audit Chain Entries</span>
+          <strong id="kpi-audit" class="kpi-value">—</strong>
+          <span class="kpi-sub">SHA-256 append-only linked log</span>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <h2>Chart of Accounts (Live Derived Balances)</h2>
+          <span class="badge">No mutable balance columns</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Code</th>
+                <th>Account Name</th>
+                <th>Type</th>
+                <th>Currency</th>
+                <th class="num">Total Debits</th>
+                <th class="num">Total Credits</th>
+                <th class="num">Derived Balance</th>
+                <th class="num">Postings</th>
+              </tr>
+            </thead>
+            <tbody id="accounts-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <h2>Transactional Outbox Stream</h2>
+          <button id="btn-process-outbox" class="btn btn-secondary">Process Outbox Now</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Event ID</th>
+                <th>Type</th>
+                <th>Aggregate</th>
+                <th>Status</th>
+                <th class="num">Attempts</th>
+                <th>Created</th>
+              </tr>
+            </thead>
+            <tbody id="outbox-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TRANSFERS -->
+    <section id="tab-transfers" class="tab-panel">
+      <div class="panel">
+        <div class="panel-header">
+          <h2>Initiate Two-Phase Transfer (Idempotency Protected)</h2>
+          <span class="badge">DR Source → CR Clearing Hold</span>
+        </div>
+        <form id="transfer-form" class="form-grid">
+          <label>
+            Source Account
+            <select id="txf-source" required></select>
+          </label>
+          <label>
+            Destination Account
+            <select id="txf-dest" required></select>
+          </label>
+          <label>
+            Amount (minor units / cents)
+            <input id="txf-amount" type="number" min="1" step="1" value="15000" required />
+          </label>
+          <label>
+            Counterparty Name (encrypted at rest)
+            <input id="txf-counterparty" type="text" value="Global Cloud Corp" />
+          </label>
+          <label class="span-2">
+            Idempotency-Key (re-submit same key to prove no double-post)
+            <div class="input-row">
+              <input id="txf-idem" type="text" required />
+              <button type="button" id="btn-new-idem" class="btn btn-ghost">New Key</button>
+            </div>
+          </label>
+          <label class="span-2">
+            Description (try <code>[sim:fail]</code> or <code>[sim:timeout]</code> or amount <code>980000</code> for AML hold)
+            <input id="txf-desc" type="text" value="Vendor settlement payout" />
+          </label>
+          <div class="span-2 form-actions">
+            <button type="submit" class="btn btn-primary">Submit Transfer</button>
+            <span id="txf-result" class="inline-note"></span>
+          </div>
+        </form>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <h2>Recent Transfers</h2>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Transfer ID</th>
+                <th>Rail</th>
+                <th>Mode</th>
+                <th>Reference</th>
+                <th class="num">Amount</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="transfers-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- RECONCILIATION -->
+    <section id="tab-recon" class="tab-panel">
+      <div class="panel">
+        <div class="panel-header">
+          <h2>Partner-Rail Settlement Reconciliation</h2>
+          <button id="btn-run-recon" class="btn btn-primary">Simulate Settlement Batch (w/ Anomalies)</button>
+        </div>
+        <p class="muted">
+          Compares internal transfers against partner-rail settlement lines, flagging amount/currency mismatches,
+          duplicate rail references, orphan entries, state divergences, and stuck SLA transfers.
+        </p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Exception ID</th>
+                <th>Classification</th>
+                <th>Severity</th>
+                <th>Rail Ref</th>
+                <th>Expected / Actual</th>
+                <th>Details</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="exceptions-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- COMPLIANCE & AUDIT -->
+    <section id="tab-compliance" class="tab-panel">
+      <div class="panel">
+        <div class="panel-header">
+          <h2>KYC / AML Compliance Holds Queue</h2>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Hold ID</th>
+                <th>Transfer</th>
+                <th>Rule Code</th>
+                <th class="num">Risk Score</th>
+                <th>Reason</th>
+                <th>Status</th>
+                <th>Decision</th>
+              </tr>
+            </thead>
+            <tbody id="holds-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <h2>Regulatory Control Mapping (PCI DSS v4.0 · GDPR · SOC 2 · PSD2)</h2>
+        </div>
+        <div id="frameworks-grid" class="frameworks-grid"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <h2>Hash-Chained Tamper-Evident Audit Trail (PII Redacted)</h2>
+          <button id="btn-verify-audit" class="btn btn-secondary">Verify Hash Chain</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Action</th>
+                <th>Actor</th>
+                <th>Resource</th>
+                <th>Entry Hash</th>
+                <th>Timestamp</th>
+              </tr>
+            </thead>
+            <tbody id="audit-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- STRANGLER RAILS -->
+    <section id="tab-rails" class="tab-panel">
+      <div class="panel">
+        <div class="panel-header">
+          <h2>Strangler-Fig Rail Routing Switch</h2>
+          <span class="badge">Zero-downtime rollback control</span>
+        </div>
+        <form id="routing-form" class="form-grid">
+          <label>
+            Routing Mode
+            <select id="rt-mode">
+              <option value="LEGACY_ONLY">LEGACY_ONLY (Kill-switch baseline)</option>
+              <option value="SHADOW_DUAL_WRITE">SHADOW_DUAL_WRITE (Parity comparison)</option>
+              <option value="CANARY_PERCENT">CANARY_PERCENT (Deterministic cohort)</option>
+              <option value="MODERN_ONLY">MODERN_ONLY (Full cutover)</option>
+            </select>
+          </label>
+          <label>
+            Canary % (for CANARY_PERCENT)
+            <input id="rt-canary" type="number" min="0" max="100" value="25" />
+          </label>
+          <label>
+            Shadow Primary Rail
+            <select id="rt-shadow-primary">
+              <option value="LEGACY_CORE">LEGACY_CORE</option>
+              <option value="MODERN_PARTNER">MODERN_PARTNER</option>
+            </select>
+          </label>
+          <div class="form-actions align-end">
+            <button type="submit" class="btn btn-primary">Apply Routing Policy</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <h2>Shadow Dual-Write Parity Logs</h2>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Transfer ID</th>
+                <th>Primary</th>
+                <th>Shadow</th>
+                <th>Parity</th>
+                <th>Diff Summary</th>
+                <th>Created</th>
+              </tr>
+            </thead>
+            <tbody id="shadow-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js" type="module"></script>
+</body>
+</html>
