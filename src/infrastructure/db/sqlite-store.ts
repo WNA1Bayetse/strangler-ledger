@@ -56,7 +56,7 @@ class SqliteExecutor implements SqlExecutor {
  * remains the authoritative production & concurrency-test database (ADR-0005).
  */
 export class SqliteDatabaseClient extends SqliteExecutor implements DatabaseClient {
-  private txDepth = 0;
+  private txTail: Promise<void> = Promise.resolve();
 
   constructor(
     dbPath: string,
@@ -80,39 +80,35 @@ export class SqliteDatabaseClient extends SqliteExecutor implements DatabaseClie
     stmt.run("001_sqlite_mirror", nowIso());
   }
 
+  /**
+   * Serializes top-level transactions over the single SQLite connection using a FIFO
+   * async mutex so concurrent `Promise.all` callers never interleave into each other's
+   * BEGIN IMMEDIATE / COMMIT boundary or cause double-spend races.
+   */
   async withTransaction<T>(fn: (tx: SqlExecutor) => Promise<T>): Promise<T> {
-    if (this.txDepth > 0) {
-      const savepoint = `sp_${this.txDepth}`;
-      this.db.exec(`SAVEPOINT ${savepoint}`);
-      this.txDepth += 1;
+    const prev = this.txTail;
+    let release!: () => void;
+    this.txTail = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+
+    await prev;
+    try {
+      this.db.exec("BEGIN IMMEDIATE");
       try {
         const result = await fn(this);
-        this.db.exec(`RELEASE SAVEPOINT ${savepoint}`);
+        this.db.exec("COMMIT");
         return result;
       } catch (err) {
-        this.db.exec(`ROLLBACK TO SAVEPOINT ${savepoint}`);
-        this.db.exec(`RELEASE SAVEPOINT ${savepoint}`);
+        try {
+          this.db.exec("ROLLBACK");
+        } catch {
+          // ignore rollback error when already rolled back
+        }
         throw err;
-      } finally {
-        this.txDepth -= 1;
       }
-    }
-
-    this.db.exec("BEGIN IMMEDIATE");
-    this.txDepth = 1;
-    try {
-      const result = await fn(this);
-      this.db.exec("COMMIT");
-      return result;
-    } catch (err) {
-      try {
-        this.db.exec("ROLLBACK");
-      } catch {
-        // ignore rollback error when already rolled back
-      }
-      throw err;
     } finally {
-      this.txDepth = 0;
+      release();
     }
   }
 
