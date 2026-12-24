@@ -1,0 +1,153 @@
+{
+  "version": "1.0.0",
+  "project": "StranglerLedger",
+  "description": "Maps regulatory expectations across PCI DSS v4.0, GDPR, SOC 2 Type II, and PSD2/Open Banking directly to implemented repository controls, source modules, and automated verification tests.",
+  "frameworks": {
+    "PCI_DSS_V4": [
+      {
+        "controlId": "PCI-3.5",
+        "title": "Render PAN/sensitive account data unreadable anywhere stored",
+        "status": "IMPLEMENTED",
+        "implementation": [
+          "src/modules/compliance/crypto.ts",
+          "migrations/postgres/003_reconciliation_compliance_audit.sql"
+        ],
+        "verification": ["src/tests/compliance.test.ts"],
+        "notes": "AES-256-GCM envelope encryption with versioned key IDs and recursive PAN redaction prior to logging or audit writes."
+      },
+      {
+        "controlId": "PCI-6.5",
+        "title": "Secure change-control & dual review on payment code paths",
+        "status": "IMPLEMENTED",
+        "implementation": [
+          ".github/CODEOWNERS",
+          ".github/workflows/ci.yml",
+          ".github/workflows/security.yml",
+          "docs/branch-protection.md"
+        ],
+        "verification": [".github/workflows/security.yml"],
+        "notes": "CodeQL, Semgrep, npm audit, Hadolint, Checkov, and Trivy enforced on PRs; CODEOWNERS flags all money-movement paths."
+      },
+      {
+        "controlId": "PCI-10.3",
+        "title": "Protect audit trails from unauthorized modification or deletion",
+        "status": "IMPLEMENTED",
+        "implementation": [
+          "migrations/postgres/003_reconciliation_compliance_audit.sql",
+          "src/modules/compliance/service.ts"
+        ],
+        "verification": ["src/tests/compliance.test.ts"],
+        "notes": "Database triggers reject UPDATE/DELETE on audit_events; SHA-256 hash chain detects tampering."
+      }
+    ],
+    "GDPR": [
+      {
+        "controlId": "GDPR-Art-25",
+        "title": "Data protection by design and by default (minimization & redaction)",
+        "status": "IMPLEMENTED",
+        "implementation": [
+          "src/modules/compliance/crypto.ts",
+          "src/modules/transfers/service.ts"
+        ],
+        "verification": ["src/tests/compliance.test.ts"],
+        "notes": "Counterparty PII isolated in pii_records vault with encrypted envelopes; audit logs store redacted payloads only."
+      },
+      {
+        "controlId": "GDPR-Art-32",
+        "title": "Security of processing (pseudonymization & encryption at rest)",
+        "status": "IMPLEMENTED",
+        "implementation": [
+          "src/modules/compliance/crypto.ts",
+          "infra/terraform/kms.tf",
+          "infra/terraform/rds.tf"
+        ],
+        "verification": ["src/tests/compliance.test.ts"],
+        "notes": "AES-256-GCM field encryption + HMAC-SHA256 blind indexes; RDS & KMS customer-managed key templates."
+      },
+      {
+        "controlId": "GDPR-Art-17",
+        "title": "Crypto-shredding readiness balancing right to erasure vs. statutory ledger retention",
+        "status": "DESIGNED",
+        "implementation": [
+          "migrations/postgres/003_reconciliation_compliance_audit.sql",
+          "docs/adr/0004-auth-rbac-and-compliance-boundaries.md"
+        ],
+        "verification": [],
+        "notes": "Separating pii_records from immutable postings enables future per-subject DEK destruction while preserving 7-year accounting invariants."
+      }
+    ],
+    "SOC2_TYPE_II": [
+      {
+        "controlId": "CC6.1",
+        "title": "Logical access controls, short-lived tokens, and least privilege",
+        "status": "IMPLEMENTED",
+        "implementation": [
+          "src/modules/auth/service.ts",
+          "migrations/postgres/004_auth_rbac.sql"
+        ],
+        "verification": ["src/tests/auth.test.ts"],
+        "notes": "HS256 short-lived JWTs (<=15m), revocation list, RBAC scope mapping, IDOR/BOLA tenant isolation, and replay nonces."
+      },
+      {
+        "controlId": "CC7.2",
+        "title": "Continuous anomaly & settlement integrity monitoring",
+        "status": "IMPLEMENTED",
+        "implementation": [
+          "src/modules/reconciliation/service.ts",
+          "src/modules/outbox/service.ts"
+        ],
+        "verification": ["src/tests/reconciliation.test.ts"],
+        "notes": "Automated detection of amount/currency mismatches, duplicate rail entries, orphans, and stuck SLA transfers."
+      },
+      {
+        "controlId": "CC8.1",
+        "title": "Change management with documented architecture decisions",
+        "status": "IMPLEMENTED",
+        "implementation": [
+          "docs/adr/0001-immutable-double-entry-ledger.md",
+          "docs/adr/0002-idempotency-and-transactional-outbox.md",
+          "docs/branch-protection.md",
+          ".github/pull_request_template.md"
+        ],
+        "verification": [".github/workflows/ci.yml"],
+        "notes": "ADRs, PR safety checklist, CODEOWNERS, and branch-protection automation scripts."
+      }
+    ],
+    "PSD2_OPEN_BANKING": [
+      {
+        "controlId": "PSD2-Art-97",
+        "title": "Strong authentication, replay protection & bounded request validity",
+        "status": "IMPLEMENTED",
+        "implementation": [
+          "src/modules/auth/service.ts",
+          "src/modules/outbox/idempotency.ts"
+        ],
+        "verification": ["src/tests/auth.test.ts", "src/tests/transfers.test.ts"],
+        "notes": "Enforces short-lived scoped tokens, X-Request-Timestamp/X-Request-Nonce replay protection, and Idempotency-Key."
+      },
+      {
+        "controlId": "PSD2-RTS-Fraud",
+        "title": "Transaction monitoring & AML/KYC checkpointing before rail execution",
+        "status": "IMPLEMENTED",
+        "implementation": [
+          "src/modules/compliance/service.ts",
+          "src/modules/transfers/service.ts"
+        ],
+        "verification": ["src/tests/compliance.test.ts"],
+        "notes": "Synchronous sanctions, high-value threshold, and structuring heuristics hold transfers prior to partner-rail dispatch."
+      },
+      {
+        "controlId": "PSD2-Integrity",
+        "title": "Non-repudiation & exact payment traceability across partner rails",
+        "status": "IMPLEMENTED",
+        "implementation": [
+          "src/modules/ledger/service.ts",
+          "src/modules/rails/router.ts",
+          "src/modules/reconciliation/service.ts"
+        ],
+        "verification": ["src/tests/ledger.test.ts", "src/tests/reconciliation.test.ts"],
+        "notes": "Two-phase clearing holds, deterministic rail references, shadow parity logs, and immutable settlement reconciliation."
+      }
+    ]
+  }
+}
