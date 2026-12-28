@@ -1,13 +1,13 @@
 # Multi-stage, non-root production container for StranglerLedger API & Worker
 
-FROM node:22.12-alpine3.20 AS builder
+FROM node:24.1-alpine3.20 AS builder
 WORKDIR /app
 COPY package.json package-lock.json tsconfig.json ./
 RUN npm ci
 COPY src ./src
 RUN npm run build
 
-FROM node:22.12-alpine3.20 AS runtime
+FROM node:24.1-alpine3.20 AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup
